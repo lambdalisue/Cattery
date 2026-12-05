@@ -4,8 +4,10 @@ What a Cattery window is and what happens to the session it shows.
 
 ## Opening
 
-Starting Cattery opens one window showing the session used last, among
-those Cattery's daemon keeps running. Where none runs, or where the
+Starting Cattery opens one window showing the session that was last in
+front, in this Cattery or the one before it, where Cattery's daemon still
+keeps it running; failing that, the running session used last. Where none
+runs, or where the
 settings say to start on a new session (`settings.md`), the window shows a
 new session, which runs the user's login shell in the directory Cattery was
 started from, with Cattery's environment. `cattery DIR` starts a new
@@ -175,7 +177,7 @@ window in front and leave its session running. Close Window and End Session
 every window showing it. On Linux and Windows Cattery ends with its last
 window. On macOS it keeps running with none, in the Dock and the menu bar,
 as a Mac app does, until it is quit; clicking its icon in the Dock then
-opens a new window.
+opens a window as starting Cattery does.
 
 ## Sessions
 

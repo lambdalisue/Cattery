@@ -23,7 +23,7 @@ use crate::palette::{Asked as PaletteAsked, Palette};
 use crate::popup::{Asked as PopupAsked, Popup};
 use crate::preferences::{Outcome, Page, Preferences, Shown};
 use crate::terminal::{Asked, Start, Terminal};
-use crate::{notify, opened, place, roster, session, settings, themes};
+use crate::{notify, opened, place, remembered, roster, session, settings, themes};
 
 /// What reaches the app from outside winit.
 #[derive(Debug)]
@@ -152,6 +152,11 @@ fn handed_folders() -> Vec<PathBuf> {
         .collect()
 }
 
+/// Where the session last in front is kept; nowhere without a home folder.
+fn remembered_path() -> Option<PathBuf> {
+    crate::folders::project().map(|project| remembered::path(project.cache_dir()))
+}
+
 /// An appearance file that does not read leaves the default appearance.
 fn load_appearance_at_start(path: &Path) -> Appearance {
     appearance::load(path).unwrap_or_else(|err| {
@@ -228,16 +233,31 @@ impl App {
         event_loop: &ActiveEventLoop,
         folder: Option<&Path>,
     ) -> anyhow::Result<()> {
-        let last = match self.runtime.block_on(session::list(&self.socket)) {
-            Ok(listed) => roster::previous(&roster::rows(&listed, None), &[]),
+        let last = self.last_session();
+        let start = opened::session(folder, self.appearance.start, last);
+        self.open(event_loop, start)
+    }
+
+    /// The running session used last: the one last in front in this
+    /// Cattery, or else in the one before it.
+    fn last_session(&self) -> Option<u128> {
+        let listed = match self.runtime.block_on(session::list(&self.socket)) {
+            Ok(listed) => listed,
             // No daemon runs yet, so no session is kept.
             Err(err) => {
                 tracing::debug!(?err, "the sessions were not listed");
-                None
+                return None;
             }
         };
-        let start = opened::session(folder, self.appearance.start, last);
-        self.open(event_loop, start)
+        let recent = if self.recent.is_empty() {
+            remembered_path()
+                .and_then(|path| remembered::read(&path))
+                .into_iter()
+                .collect()
+        } else {
+            self.recent.clone()
+        };
+        roster::previous(&roster::rows(&listed, None), &recent)
     }
 
     fn command(&mut self, event_loop: &ActiveEventLoop, command: Command, from: Option<WindowId>) {
@@ -400,9 +420,16 @@ impl App {
 
     /// The session of the window in front, the session in front from now.
     fn note_in_front(&mut self) {
+        // Written on every turn to a window, not only when the session in
+        // front changes here: another Cattery may have written since.
         if let Some(id) = self.in_front() {
             self.recent.retain(|recent| *recent != id);
             self.recent.insert(0, id);
+            if let Some(path) = remembered_path()
+                && let Err(err) = remembered::write(&path, id)
+            {
+                tracing::debug!(?err, ?path, "the session in front was not remembered");
+            }
         }
     }
 
@@ -848,7 +875,15 @@ impl ApplicationHandler<Event> for App {
             Event::Command(command) => self.command(event_loop, command, None),
             Event::Reopen => {
                 if self.terminals.is_empty() {
-                    self.command(event_loop, Command::NewWindow, None);
+                    let last = self.last_session();
+                    match opened::session(None, self.appearance.start, last) {
+                        Start::Attach(id) => {
+                            if let Err(err) = self.open(event_loop, Start::Attach(id)) {
+                                tracing::warn!(?err, "the session was not opened");
+                            }
+                        }
+                        Start::New(_) => self.command(event_loop, Command::NewWindow, None),
+                    }
                 }
             }
             // Folders handed before the first window are opened in its
