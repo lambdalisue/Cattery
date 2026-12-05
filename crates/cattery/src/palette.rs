@@ -450,13 +450,14 @@ fn palette(
         {
             *ending = None;
         }
+        // Keys pressed together in one frame cannot be told apart in order,
+        // so any key but Return among them calls an end off. They are looked
+        // at before any of them is taken.
+        let calls_off = ending.is_some() && other_than_return(&input.events);
         if let Some(by) = step(input) {
             *chosen = moved(*chosen, by, count);
             *ending = None;
         }
-        // Keys pressed together in one frame cannot be told apart in order,
-        // so any key but Return among them calls an end off.
-        let calls_off = ending.is_some() && other_than_return(&input.events);
         // egui matches Return whether Shift is held or not, so Shift-Return
         // is looked for first.
         let pressed: Vec<Pressed> = [
