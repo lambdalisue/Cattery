@@ -454,9 +454,12 @@ fn palette(
             *chosen = moved(*chosen, by, count);
             *ending = None;
         }
+        // Keys pressed together in one frame cannot be told apart in order,
+        // so any key but Return among them calls an end off.
+        let calls_off = ending.is_some() && other_than_return(&input.events);
         // egui matches Return whether Shift is held or not, so Shift-Return
         // is looked for first.
-        let pressed = [
+        let pressed: Vec<Pressed> = [
             (end_chord, Key::Backspace, Pressed::End),
             (egui::Modifiers::NONE, Key::Escape, Pressed::Close),
             (egui::Modifiers::CTRL, Key::C, Pressed::Close),
@@ -464,12 +467,15 @@ fn palette(
             (egui::Modifiers::NONE, Key::Enter, Pressed::Choose),
         ]
         .into_iter()
-        .find(|(modifiers, key, _)| input.consume_key(*modifiers, *key));
-        if let Some((_, _, pressed)) = pressed {
+        .filter(|(modifiers, key, _)| input.consume_key(*modifiers, *key))
+        .map(|(_, _, pressed)| pressed)
+        .collect();
+        if calls_off {
+            *ending = None;
+        } else if let Some(pressed) = pressed.first() {
             let choice = at(&sessions, &commands, *chosen).map(|entry| entry.choice);
-            asked = pressed_asks(pressed, choice, ending);
+            asked = pressed_asks(*pressed, choice, ending);
         }
-        call_off_on_other_keys(&input.events, ending);
     });
     CentralPanel::default()
         .frame(
@@ -616,15 +622,15 @@ fn pressed_asks(pressed: Pressed, choice: Option<Choice>, ending: &mut Option<u1
     }
 }
 
-/// Call off the end asked for when `events`, the keys the palette has not
-/// taken, hold a key pressed: the cursor keys of the query, say.
-fn call_off_on_other_keys(events: &[egui::Event], ending: &mut Option<u128>) {
-    if events
-        .iter()
-        .any(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
-    {
-        *ending = None;
-    }
+/// Whether `events` hold a key pressed other than Return alone.
+fn other_than_return(events: &[egui::Event]) -> bool {
+    events.iter().any(|event| {
+        matches!(
+            event,
+            egui::Event::Key { key, pressed: true, modifiers, .. }
+                if *key != Key::Enter || !modifiers.is_none()
+        )
+    })
 }
 
 /// What choosing `choice` asks for, `apart` from the window in front or not.
@@ -1016,22 +1022,28 @@ mod tests {
     }
 
     #[test]
-    fn a_key_the_palette_does_not_take_calls_an_end_off() {
-        let key = |key, pressed| egui::Event::Key {
+    fn only_return_alone_confirms_an_end() {
+        let key = |key, pressed, modifiers| egui::Event::Key {
             key,
             physical_key: None,
             pressed,
             repeat: false,
-            modifiers: egui::Modifiers::NONE,
+            modifiers,
         };
-        let mut ending = Some(7);
-        call_off_on_other_keys(&[key(Key::ArrowLeft, true)], &mut ending);
-        assert_eq!(ending, None);
-        let mut ending = Some(7);
-        call_off_on_other_keys(&[key(Key::ArrowLeft, false)], &mut ending);
-        assert_eq!(ending, Some(7));
-        call_off_on_other_keys(&[], &mut ending);
-        assert_eq!(ending, Some(7));
+        let none = egui::Modifiers::NONE;
+        assert!(!other_than_return(&[]));
+        assert!(!other_than_return(&[key(Key::Enter, true, none)]));
+        assert!(!other_than_return(&[key(Key::ArrowLeft, false, none)]));
+        assert!(other_than_return(&[key(Key::ArrowLeft, true, none)]));
+        assert!(other_than_return(&[
+            key(Key::ArrowLeft, true, none),
+            key(Key::Enter, true, none),
+        ]));
+        assert!(other_than_return(&[key(
+            Key::Enter,
+            true,
+            egui::Modifiers::SHIFT
+        )]));
     }
 
     #[test]
