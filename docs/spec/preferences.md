@@ -23,6 +23,8 @@ resized and minimized, but not maximized.
   program asks.
 - The command a new session runs, typed as a shell line; left empty, a
   session runs the login shell.
+- Whether the first window shows the session used last or a new one as
+  Cattery starts.
 
 Each setting can be put back to felis's default, which takes it out of the
 file.

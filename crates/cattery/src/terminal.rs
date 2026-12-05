@@ -46,7 +46,7 @@ use crate::{
 };
 
 /// Which session a window opens on.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Start<'a> {
     /// A new one, started in this directory or else where Cattery was.
     New(Option<&'a Path>),

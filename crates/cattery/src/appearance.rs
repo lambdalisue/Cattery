@@ -31,6 +31,29 @@ impl Mode {
     }
 }
 
+/// What the first window shows as Cattery starts with nothing else to
+/// open.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Start {
+    /// The session used last, or a new one when none is running.
+    #[default]
+    LastSession,
+    /// A new session.
+    NewSession,
+}
+
+impl Start {
+    pub const ALL: [Self; 2] = [Self::LastSession, Self::NewSession];
+
+    /// The word the file spells it with.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::LastSession => "last_session",
+            Self::NewSession => "new_session",
+        }
+    }
+}
+
 /// The largest blur radius, in points, the file sets.
 pub const MAX_BLUR: u32 = 100;
 
@@ -53,6 +76,8 @@ pub struct Appearance {
     /// The rows a new window opens holding; `None` for as tall as the
     /// platform opens it.
     pub rows: Option<u32>,
+    /// What the first window shows as Cattery starts.
+    pub start: Start,
 }
 
 impl Default for Appearance {
@@ -65,6 +90,7 @@ impl Default for Appearance {
             blur: 0,
             columns: None,
             rows: None,
+            start: Start::LastSession,
         }
     }
 }
@@ -119,6 +145,12 @@ impl Appearance {
         };
         appearance.columns = cells("columns")?;
         appearance.rows = cells("rows")?;
+        if let Some(start) = word("start")? {
+            appearance.start = Start::ALL
+                .into_iter()
+                .find(|each| each.word() == start)
+                .ok_or_else(|| format!("start is {start:?}, not last_session or new_session"))?;
+        }
         Ok(appearance)
     }
 
@@ -177,6 +209,7 @@ impl Appearance {
             ("blur", Some(Value::from(i64::from(self.blur)))),
             ("columns", cells(self.columns)),
             ("rows", cells(self.rows)),
+            ("start", Some(Value::from(self.start.word()))),
         ] {
             let Some(value) = value else {
                 doc.remove(key);
@@ -318,6 +351,25 @@ mod tests {
     }
 
     #[test]
+    fn cattery_starts_on_the_session_used_last_by_default() {
+        assert_eq!(Appearance::default().start, Start::LastSession);
+    }
+
+    #[test]
+    fn the_file_names_what_cattery_starts_on() {
+        let appearance = Appearance::parse("start = \"new_session\"\n").unwrap();
+        assert_eq!(appearance.start, Start::NewSession);
+        let appearance = Appearance::parse("start = \"last_session\"\n").unwrap();
+        assert_eq!(appearance.start, Start::LastSession);
+    }
+
+    #[test]
+    fn a_start_of_no_such_kind_is_refused() {
+        assert!(Appearance::parse("start = \"all_sessions\"\n").is_err());
+        assert!(Appearance::parse("start = true\n").is_err());
+    }
+
+    #[test]
     fn a_whole_opacity_is_a_number_too() {
         assert_eq!(Appearance::parse("opacity = 1\n").unwrap().opacity, 1.0);
     }
@@ -407,6 +459,7 @@ mod tests {
             blur: 12,
             columns: Some(120),
             rows: Some(35),
+            start: Start::NewSession,
         };
         let text = appearance
             .written_into("# chosen in the Preferences window\nappearance = \"dark\" # was dark\n")

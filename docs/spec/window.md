@@ -4,10 +4,15 @@ What a Cattery window is and what happens to the session it shows.
 
 ## Opening
 
-Starting Cattery opens one window showing a new session, which runs the
-user's login shell in the directory Cattery was started from, with
-Cattery's environment. `cattery DIR` starts it in DIR instead, or in the
-folder holding DIR where DIR is a file; a DIR that is not there is refused.
+Starting Cattery opens one window showing the session that was last in
+front, in this Cattery or the one before it, where Cattery's daemon still
+keeps it running; failing that, the running session used last. Where none
+runs, or where the
+settings say to start on a new session (`settings.md`), the window shows a
+new session, which runs the user's login shell in the directory Cattery was
+started from, with Cattery's environment. `cattery DIR` starts a new
+session in DIR instead, or in the folder holding DIR where DIR is a file; a
+DIR that is not there is refused.
 
 On macOS a folder can be opened in Cattery as a document: dropped on its
 icon in the Dock, opened with it from Finder, or named to `open -a Cattery`;
@@ -172,7 +177,7 @@ window in front and leave its session running. Close Window and End Session
 every window showing it. On Linux and Windows Cattery ends with its last
 window. On macOS it keeps running with none, in the Dock and the menu bar,
 as a Mac app does, until it is quit; clicking its icon in the Dock then
-opens a new window.
+opens a window as starting Cattery does.
 
 ## Sessions
 
@@ -193,11 +198,13 @@ for an exact word, `^` and `$` for its start and end, `!` to leave out, and
 case ignored until a capital is typed. A session is found by its name,
 where it is, or what runs in it, its name counting for most. The arrow
 keys, Tab and Shift-Tab, Control-N and Control-P, or Control-J and
-Control-K move the choice. Return opens the session chosen in a new
-window, or brings forward the window showing it, or runs the command
-chosen; Command-Backspace (Control-Shift-Backspace on Linux and Windows)
-ends the session chosen, and the program in it. Escape or Control-C, or
-turning to another window, closes the palette. The list follows sessions as
+Control-K move the choice. Return shows the session chosen in the window
+in front, in place of its own, which keeps running; Shift-Return, or a
+click with Shift held, opens it in a new window. Either runs the command
+chosen. Command-Backspace (Control-Shift-Backspace on Linux and Windows)
+asks to end the session chosen, and the program in it: Return ends it, and
+any other key leaves it running. Escape or Control-C, or turning to another
+window, closes the palette. The list follows sessions as
 they start and end.
 
 The Sessions menu — in the menu bar on macOS, behind the title bar's menu

@@ -29,7 +29,10 @@ pub enum Asked {
     Nothing,
     /// Run the command, as the window in front would.
     Run(Command),
-    /// Show the session in a window.
+    /// Show the session in the window the palette is over, in place of
+    /// its own.
+    Show(u128),
+    /// Open the session in a new window.
     Open(u128),
     /// End the session and its program.
     End(u128),
@@ -71,6 +74,8 @@ pub struct Palette {
     chosen: usize,
     /// Whether the palette has been in front.
     focused: bool,
+    /// The session the user is asked to confirm ending.
+    ending: Option<u128>,
 }
 
 impl Palette {
@@ -110,6 +115,7 @@ impl Palette {
             query: String::new(),
             chosen: 0,
             focused: false,
+            ending: None,
         })
     }
 
@@ -153,10 +159,15 @@ impl Palette {
         if !self.surface.take(event) {
             return Asked::Nothing;
         }
-        let (rows, query, chosen) = (&self.rows, &mut self.query, &mut self.chosen);
+        let (rows, query, chosen, ending) = (
+            &self.rows,
+            &mut self.query,
+            &mut self.chosen,
+            &mut self.ending,
+        );
         let mut asked = Asked::Nothing;
         self.surface
-            .frame(|ui| asked = palette(ui, rows, query, chosen, keymap));
+            .frame(|ui| asked = palette(ui, rows, query, chosen, ending, keymap));
         asked
     }
 }
@@ -412,6 +423,7 @@ fn palette(
     rows: &[Row],
     query: &mut String,
     chosen: &mut usize,
+    ending: &mut Option<u128>,
     keymap: &Keymap,
 ) -> Asked {
     let tokens = Tokens::of(ui.visuals().dark_mode);
@@ -431,24 +443,39 @@ fn palette(
     };
     let mut asked = Asked::Nothing;
     ui.input_mut(|input| {
+        // An end is confirmed only for the session it was asked for.
+        if ending.is_some()
+            && at(&sessions, &commands, *chosen).map(|entry| entry.choice)
+                != ending.map(Choice::Session)
+        {
+            *ending = None;
+        }
+        // Keys pressed together in one frame cannot be told apart in order,
+        // so any key but Return among them calls an end off. They are looked
+        // at before any of them is taken.
+        let calls_off = ending.is_some() && other_than_return(&input.events);
         if let Some(by) = step(input) {
             *chosen = moved(*chosen, by, count);
+            *ending = None;
         }
-        if input.consume_key(egui::Modifiers::NONE, Key::Escape)
-            || input.consume_key(egui::Modifiers::CTRL, Key::C)
-        {
-            asked = Asked::Closed;
-        }
-        if input.consume_key(end_chord, Key::Backspace)
-            && let Some(Choice::Session(id)) =
-                at(&sessions, &commands, *chosen).map(|entry| entry.choice)
-        {
-            asked = Asked::End(id);
-        }
-        if input.consume_key(egui::Modifiers::NONE, Key::Enter)
-            && let Some(entry) = at(&sessions, &commands, *chosen)
-        {
-            asked = chosen_asks(entry.choice);
+        // egui matches Return whether Shift is held or not, so Shift-Return
+        // is looked for first.
+        let pressed: Vec<Pressed> = [
+            (end_chord, Key::Backspace, Pressed::End),
+            (egui::Modifiers::NONE, Key::Escape, Pressed::Close),
+            (egui::Modifiers::CTRL, Key::C, Pressed::Close),
+            (egui::Modifiers::SHIFT, Key::Enter, Pressed::ChooseApart),
+            (egui::Modifiers::NONE, Key::Enter, Pressed::Choose),
+        ]
+        .into_iter()
+        .filter(|(modifiers, key, _)| input.consume_key(*modifiers, *key))
+        .map(|(_, _, pressed)| pressed)
+        .collect();
+        if calls_off {
+            *ending = None;
+        } else if let Some(pressed) = pressed.first() {
+            let choice = at(&sessions, &commands, *chosen).map(|entry| entry.choice);
+            asked = pressed_asks(*pressed, choice, ending);
         }
     });
     CentralPanel::default()
@@ -472,6 +499,7 @@ fn palette(
             typed.request_focus();
             if typed.changed() {
                 *chosen = 0;
+                *ending = None;
             }
             ui.add_space(8.0);
             rule(ui, tokens);
@@ -510,7 +538,10 @@ fn palette(
                                                 *chosen = index;
                                             }
                                             if response.clicked() {
-                                                asked = chosen_asks(entry.choice);
+                                                *ending = None;
+                                                let apart =
+                                                    ui.input(|input| input.modifiers.shift);
+                                                asked = chosen_asks(entry.choice, apart);
                                             }
                                             index += 1;
                                         }
@@ -533,26 +564,81 @@ fn palette(
                 },
             );
             ui.add_space(4.0);
-            let (open, end) = if cfg!(target_os = "macos") {
-                ("Return", "⌘⌫")
+            let (open, apart, end) = if cfg!(target_os = "macos") {
+                ("Return", "⇧Return", "⌘⌫")
             } else {
-                ("Enter", "Ctrl+Shift+Backspace")
+                ("Enter", "Shift+Enter", "Ctrl+Shift+Backspace")
             };
-            ui.label(
-                RichText::new(format!(
-                    "Ctrl+N/P Move   {open} Choose   {end} End session   Esc Close"
-                ))
-                .small()
-                .color(tokens.muted),
-            );
+            match ending.and_then(|id| rows.iter().find(|row| row.id == id)) {
+                Some(row) => ui.label(
+                    RichText::new(format!(
+                        "End “{}” and the program in it?   {open} End   Esc Cancel",
+                        row.title
+                    ))
+                    .small()
+                    .color(tokens.error),
+                ),
+                None => ui.label(
+                    RichText::new(format!(
+                        "Ctrl+N/P Move   {open} Show here   {apart} New window   {end} End session   Esc Close"
+                    ))
+                    .small()
+                    .color(tokens.muted),
+                ),
+            };
         });
     asked
 }
 
-/// What choosing `choice` asks for.
-fn chosen_asks(choice: Choice) -> Asked {
+/// A key the palette acts on, past those that move the choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pressed {
+    Close,
+    End,
+    Choose,
+    /// Choose, for a session in a new window.
+    ChooseApart,
+}
+
+/// What pressing `pressed` asks for with `choice` chosen, while `ending` is
+/// the session the user is asked to confirm ending: End only asks, Return
+/// then ends it, and any other key calls the end off.
+fn pressed_asks(pressed: Pressed, choice: Option<Choice>, ending: &mut Option<u128>) -> Asked {
+    if let Some(id) = ending.take() {
+        return if pressed == Pressed::Choose {
+            Asked::End(id)
+        } else {
+            Asked::Nothing
+        };
+    }
+    match (pressed, choice) {
+        (Pressed::Close, _) => Asked::Closed,
+        (Pressed::End, Some(Choice::Session(id))) => {
+            *ending = Some(id);
+            Asked::Nothing
+        }
+        (Pressed::Choose, Some(choice)) => chosen_asks(choice, false),
+        (Pressed::ChooseApart, Some(choice)) => chosen_asks(choice, true),
+        _ => Asked::Nothing,
+    }
+}
+
+/// Whether `events` hold a key pressed other than Return alone.
+fn other_than_return(events: &[egui::Event]) -> bool {
+    events.iter().any(|event| {
+        matches!(
+            event,
+            egui::Event::Key { key, pressed: true, modifiers, .. }
+                if *key != Key::Enter || !modifiers.is_none()
+        )
+    })
+}
+
+/// What choosing `choice` asks for, `apart` from the window in front or not.
+fn chosen_asks(choice: Choice, apart: bool) -> Asked {
     match choice {
-        Choice::Session(id) => Asked::Open(id),
+        Choice::Session(id) if apart => Asked::Open(id),
+        Choice::Session(id) => Asked::Show(id),
         Choice::Command(command) => Asked::Run(command),
     }
 }
@@ -875,11 +961,112 @@ mod tests {
     }
 
     #[test]
-    fn choosing_a_session_opens_it_and_a_command_runs_it() {
-        assert_eq!(chosen_asks(Choice::Session(7)), Asked::Open(7));
+    fn choosing_a_session_shows_it_in_the_window_in_front_and_a_command_runs_it() {
+        let mut ending = None;
         assert_eq!(
-            chosen_asks(Choice::Command(Command::Find)),
+            pressed_asks(Pressed::Choose, Some(Choice::Session(7)), &mut ending),
+            Asked::Show(7)
+        );
+        assert_eq!(
+            pressed_asks(
+                Pressed::Choose,
+                Some(Choice::Command(Command::Find)),
+                &mut ending
+            ),
             Asked::Run(Command::Find)
+        );
+    }
+
+    #[test]
+    fn choosing_a_session_apart_opens_it_in_a_new_window() {
+        let mut ending = None;
+        assert_eq!(
+            pressed_asks(Pressed::ChooseApart, Some(Choice::Session(7)), &mut ending),
+            Asked::Open(7)
+        );
+        assert_eq!(
+            pressed_asks(
+                Pressed::ChooseApart,
+                Some(Choice::Command(Command::Find)),
+                &mut ending
+            ),
+            Asked::Run(Command::Find)
+        );
+    }
+
+    #[test]
+    fn ending_a_session_is_asked_to_be_confirmed_first() {
+        let mut ending = None;
+        assert_eq!(
+            pressed_asks(Pressed::End, Some(Choice::Session(7)), &mut ending),
+            Asked::Nothing
+        );
+        assert_eq!(ending, Some(7));
+        assert_eq!(
+            pressed_asks(Pressed::Choose, Some(Choice::Session(7)), &mut ending),
+            Asked::End(7)
+        );
+        assert_eq!(ending, None);
+    }
+
+    #[test]
+    fn an_end_not_confirmed_is_called_off_and_the_palette_stays() {
+        for key in [Pressed::Close, Pressed::ChooseApart, Pressed::End] {
+            let mut ending = Some(7);
+            assert_eq!(
+                pressed_asks(key, Some(Choice::Session(7)), &mut ending),
+                Asked::Nothing,
+                "{key:?}"
+            );
+            assert_eq!(ending, None, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn only_return_alone_confirms_an_end() {
+        let key = |key, pressed, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        };
+        let none = egui::Modifiers::NONE;
+        assert!(!other_than_return(&[]));
+        assert!(!other_than_return(&[key(Key::Enter, true, none)]));
+        assert!(!other_than_return(&[key(Key::ArrowLeft, false, none)]));
+        assert!(other_than_return(&[key(Key::ArrowLeft, true, none)]));
+        assert!(other_than_return(&[
+            key(Key::ArrowLeft, true, none),
+            key(Key::Enter, true, none),
+        ]));
+        assert!(other_than_return(&[key(
+            Key::Enter,
+            true,
+            egui::Modifiers::SHIFT
+        )]));
+    }
+
+    #[test]
+    fn a_command_is_not_ended() {
+        let mut ending = None;
+        assert_eq!(
+            pressed_asks(
+                Pressed::End,
+                Some(Choice::Command(Command::Find)),
+                &mut ending
+            ),
+            Asked::Nothing
+        );
+        assert_eq!(ending, None);
+    }
+
+    #[test]
+    fn escape_closes_the_palette_with_nothing_to_confirm() {
+        let mut ending = None;
+        assert_eq!(
+            pressed_asks(Pressed::Close, None, &mut ending),
+            Asked::Closed
         );
     }
 

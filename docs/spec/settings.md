@@ -54,7 +54,8 @@ Cattery follows as it changes, or always light, or always dark. Where the
 system's appearance cannot be told, it is taken for dark.
 
 They are kept in `appearance.toml`, in the directory of the settings file,
-with how the window shows what is behind it and how big a new one opens:
+with how the window shows what is behind it, how big a new one opens, and
+what the first window shows as Cattery starts:
 
 ```toml
 appearance = "system"   # "system", "light" or "dark"
@@ -64,6 +65,7 @@ opacity = 1.0           # how much of the background is drawn, 0.0 to 1.0
 blur = 0                # how far what shows through is blurred, in points
 columns = 120           # the columns a new window holds, 1 to 1000
 rows = 35               # the rows a new window holds, 1 to 1000
+start = "last_session" # "last_session" or "new_session"
 ```
 
 A key left out has the value above, but for `columns` and `rows`: without
@@ -72,6 +74,10 @@ that does not read as this leaves the appearance in use, and at start the
 default. An opacity, a blur, or columns or rows out of range are brought to
 the nearest they can be. The `window.opacity` of the settings file is not
 read.
+
+The first window shows the session used last, or with `new_session` a new
+session; a folder Cattery is started to open always gets a new one
+(`window.md`).
 
 A new window holds the columns and rows at the text size the settings give.
 A change to them applies to the windows opened after it; the windows open
