@@ -196,11 +196,13 @@ for an exact word, `^` and `$` for its start and end, `!` to leave out, and
 case ignored until a capital is typed. A session is found by its name,
 where it is, or what runs in it, its name counting for most. The arrow
 keys, Tab and Shift-Tab, Control-N and Control-P, or Control-J and
-Control-K move the choice. Return opens the session chosen in a new
-window, or brings forward the window showing it, or runs the command
-chosen; Command-Backspace (Control-Shift-Backspace on Linux and Windows)
-ends the session chosen, and the program in it. Escape or Control-C, or
-turning to another window, closes the palette. The list follows sessions as
+Control-K move the choice. Return shows the session chosen in the window
+in front, in place of its own, which keeps running; Shift-Return, or a
+click with Shift held, opens it in a new window. Either runs the command
+chosen. Command-Backspace (Control-Shift-Backspace on Linux and Windows)
+asks to end the session chosen, and the program in it: Return ends it, and
+any other key leaves it running. Escape or Control-C, or turning to another
+window, closes the palette. The list follows sessions as
 they start and end.
 
 The Sessions menu — in the menu bar on macOS, behind the title bar's menu

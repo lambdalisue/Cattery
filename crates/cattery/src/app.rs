@@ -645,11 +645,29 @@ impl App {
                 self.command(event_loop, command, None);
                 return;
             }
+            PaletteAsked::Show(id) => {
+                self.palette = None;
+                match self
+                    .focused
+                    .filter(|window| self.terminal(*window).is_some())
+                {
+                    Some(window) => {
+                        self.show_session(Some(window), id);
+                        if let Some(terminal) = self.terminal(window) {
+                            terminal.window().focus_window();
+                        }
+                    }
+                    None => {
+                        if let Err(err) = self.open(event_loop, Start::Attach(id)) {
+                            tracing::warn!(?err, "the session was not opened");
+                        }
+                    }
+                }
+                return;
+            }
             PaletteAsked::Open(id) => {
                 self.palette = None;
-                if let Some(terminal) = self.terminals.iter().find(|t| t.session() == id) {
-                    terminal.window().focus_window();
-                } else if let Err(err) = self.open(event_loop, Start::Attach(id)) {
+                if let Err(err) = self.open(event_loop, Start::Attach(id)) {
                     tracing::warn!(?err, "the session was not opened");
                 }
                 return;
