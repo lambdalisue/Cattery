@@ -221,6 +221,25 @@ impl App {
         Ok(())
     }
 
+    /// Open a window as Cattery starts, in `folder`, or with none on what
+    /// the appearance says Cattery starts on.
+    fn open_first(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        folder: Option<&Path>,
+    ) -> anyhow::Result<()> {
+        let last = match self.runtime.block_on(session::list(&self.socket)) {
+            Ok(listed) => roster::previous(&roster::rows(&listed, None), &[]),
+            // No daemon runs yet, so no session is kept.
+            Err(err) => {
+                tracing::debug!(?err, "the sessions were not listed");
+                None
+            }
+        };
+        let start = opened::session(folder, self.appearance.start, last);
+        self.open(event_loop, start)
+    }
+
     fn command(&mut self, event_loop: &ActiveEventLoop, command: Command, from: Option<WindowId>) {
         let opened = match command {
             Command::Preferences => {
@@ -707,7 +726,7 @@ impl ApplicationHandler<Event> for App {
         ) {
             opened::First::Open(folders) => {
                 for folder in folders {
-                    if let Err(err) = self.open(event_loop, Start::New(folder.as_deref())) {
+                    if let Err(err) = self.open_first(event_loop, folder.as_deref()) {
                         self.failure = Some(err);
                         event_loop.exit();
                         return;
@@ -844,7 +863,7 @@ impl ApplicationHandler<Event> for App {
         if self.awaiting.is_some_and(|until| until <= now) {
             self.awaiting = None;
             if self.terminals.is_empty()
-                && let Err(err) = self.open(event_loop, Start::New(self.folder.clone().as_deref()))
+                && let Err(err) = self.open_first(event_loop, self.folder.clone().as_deref())
             {
                 tracing::warn!(?err, "the first window did not open");
             }

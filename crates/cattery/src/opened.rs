@@ -10,12 +10,14 @@
 //! and the app is told only that there is something to take. Other
 //! platforms hand nothing.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use winit::event_loop::EventLoopProxy;
 
 use crate::app::Event;
+use crate::appearance;
+use crate::terminal::Start;
 
 static HANDED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
@@ -59,6 +61,15 @@ pub fn first(handed: Vec<PathBuf>, by_default: bool, given: Option<PathBuf>) -> 
     }
 }
 
+/// The session a first window opened in `folder` shows, as `start` says,
+/// with `last` the running session used last.
+pub fn session(folder: Option<&Path>, start: appearance::Start, last: Option<u128>) -> Start<'_> {
+    match (folder, start, last) {
+        (None, appearance::Start::LastSession, Some(id)) => Start::Attach(id),
+        _ => Start::New(folder),
+    }
+}
+
 /// What was handed since it was last taken, in the order it came.
 pub fn take() -> Vec<PathBuf> {
     HANDED
@@ -95,6 +106,39 @@ mod tests {
             First::Open(vec![Some(PathBuf::from("/given"))])
         );
         assert_eq!(first(Vec::new(), true, None), First::Open(vec![None]));
+    }
+
+    #[test]
+    fn a_window_opened_with_nothing_asked_shows_the_session_used_last() {
+        assert_eq!(
+            session(None, appearance::Start::LastSession, Some(7)),
+            Start::Attach(7)
+        );
+    }
+
+    #[test]
+    fn with_no_session_running_a_new_one_is_started() {
+        assert_eq!(
+            session(None, appearance::Start::LastSession, None),
+            Start::New(None)
+        );
+    }
+
+    #[test]
+    fn a_folder_asked_for_is_opened_on_a_new_session() {
+        let folder = PathBuf::from("/given");
+        assert_eq!(
+            session(Some(&folder), appearance::Start::LastSession, Some(7)),
+            Start::New(Some(&folder))
+        );
+    }
+
+    #[test]
+    fn a_start_on_a_new_session_leaves_the_last_one_alone() {
+        assert_eq!(
+            session(None, appearance::Start::NewSession, Some(7)),
+            Start::New(None)
+        );
     }
 
     #[test]

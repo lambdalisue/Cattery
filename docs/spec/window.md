@@ -4,10 +4,13 @@ What a Cattery window is and what happens to the session it shows.
 
 ## Opening
 
-Starting Cattery opens one window showing a new session, which runs the
-user's login shell in the directory Cattery was started from, with
-Cattery's environment. `cattery DIR` starts it in DIR instead, or in the
-folder holding DIR where DIR is a file; a DIR that is not there is refused.
+Starting Cattery opens one window showing the session used last, among
+those Cattery's daemon keeps running. Where none runs, or where the
+settings say to start on a new session (`settings.md`), the window shows a
+new session, which runs the user's login shell in the directory Cattery was
+started from, with Cattery's environment. `cattery DIR` starts a new
+session in DIR instead, or in the folder holding DIR where DIR is a file; a
+DIR that is not there is refused.
 
 On macOS a folder can be opened in Cattery as a document: dropped on its
 icon in the Dock, opened with it from Finder, or named to `open -a Cattery`;

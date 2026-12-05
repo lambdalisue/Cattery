@@ -15,7 +15,7 @@ use winit::window::Theme;
 
 use super::{Change, Shown};
 use crate::about::{self, Target};
-use crate::appearance::{Appearance, MAX_BLUR, MAX_CELLS, Mode};
+use crate::appearance::{Appearance, MAX_BLUR, MAX_CELLS, Mode, Start};
 use crate::edit::{self, Color, Edit, Rgb};
 use crate::look::{self, Tokens};
 use crate::settings;
@@ -121,7 +121,7 @@ pub fn show(ui: &mut Ui, page: &mut Page, mut view: View<'_>) -> Vec<Change> {
                             Page::Theme => theme(content, &view),
                             Page::Font => font(content, &view),
                             Page::Cursor => cursor(content, &view),
-                            Page::Shell => shell(content, view.shell),
+                            Page::Shell => shell(content, view.shell, view.shown.appearance),
                             Page::About => about(content, &view),
                         }
                         footer(content, &mut view);
@@ -945,7 +945,7 @@ const fn reveal_label() -> &'static str {
     }
 }
 
-fn shell(content: &mut Content<'_, '_>, line: &mut String) {
+fn shell(content: &mut Content<'_, '_>, line: &mut String, appearance: &Appearance) {
     let tokens = content.tokens;
     content.group(None, None, |rows| {
         let refused = edit::shell(line).err();
@@ -975,6 +975,31 @@ fn shell(content: &mut Content<'_, '_>, line: &mut String) {
             );
             rows.ui.add_space(8.0);
         }
+        rows.row(
+            "At start",
+            Some("What the first window shows when Cattery starts."),
+            |ui, changes| {
+                let choices = [
+                    (Start::LastSession, "The last session"),
+                    (Start::NewSession, "A new session"),
+                ];
+                if let Some(start) = choose(ui, "start", appearance.start, &choices) {
+                    changes.push(Change::Appearance(Appearance {
+                        start,
+                        ..appearance.clone()
+                    }));
+                }
+            },
+            (appearance.start != Start::LastSession).then(|| {
+                (
+                    "Reset to the last session".to_owned(),
+                    vec![Change::Appearance(Appearance {
+                        start: Start::LastSession,
+                        ..appearance.clone()
+                    })],
+                )
+            }),
+        );
     });
 }
 
