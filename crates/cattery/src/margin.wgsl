@@ -44,6 +44,10 @@ override top: f32 = 0.0;
 // `chrome::Bar`; `0` where the platform draws the title bar.
 override button: f32 = 0.0;
 
+// The width of the line drawn round the window's edges, mirroring
+// `chrome::Bar`; `0` where the platform draws the window's frame.
+override border: f32 = 0.0;
+
 fn cells(pixels: f32, cell: f32) -> f32 {
     if cell <= 0.0 {
         return 1.0;
@@ -196,5 +200,18 @@ fn bar(at: vec2<f32>, window: vec2<f32>, background: vec4<f32>) -> vec4<f32> {
 
 @fragment
 fn fs_post(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    return shade(uv);
+    return edged(floor(uv * u.resolution_px), shade(uv));
+}
+
+// `colour` at the pixel `at`, with the theme's foreground blended in, and
+// made opaque, within `border` pixels of the window's edges: the theme's
+// background runs out to them, and a translucent window shows the desktop
+// through them, so nothing else marks where the window ends.
+fn edged(at: vec2<f32>, colour: vec4<f32>) -> vec4<f32> {
+    let window = u.resolution_px;
+    let near = min(at, window - 1.0 - at);
+    if border <= 0.0 || min(near.x, near.y) >= border {
+        return colour;
+    }
+    return vec4<f32>(mix(colour.rgb, u.foreground.rgb, 0.25), 1.0);
 }
