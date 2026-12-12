@@ -391,8 +391,7 @@ impl Terminal {
             WindowEvent::Ime(ime) => self.compose(&ime),
             WindowEvent::CursorMoved { position, .. } => self.point(position),
             WindowEvent::CursorLeft { .. } => {
-                self.pointer = None;
-                self.tell_pointer(None);
+                self.forget_pointer();
                 if self.bar.is_some() {
                     self.redraw();
                 }
@@ -961,6 +960,12 @@ impl Terminal {
         chrome::edge(position.x, position.y, (size.width, size.height), border)
     }
 
+    /// Take the pointer to be nowhere over the window until it next moves.
+    fn forget_pointer(&mut self) {
+        self.pointer = None;
+        self.tell_pointer(None);
+    }
+
     /// Tell felis where the pointer is, for the title bar to mark the button
     /// under it.
     fn tell_pointer(&mut self, position: Option<PhysicalPosition<f64>>) {
@@ -1142,6 +1147,10 @@ impl Terminal {
     /// Resize the session to the cells the window now holds.
     fn fit(&mut self, size: PhysicalSize<u32>) {
         self.renderer.resize(size.width, size.height);
+        // The pointer was placed in the window as it was, which a maximize
+        // also moves, and no platform reports where it is now until it
+        // moves; kept, it would mark a title bar button it is not over.
+        self.forget_pointer();
         let (top, bar) = (chrome::title_bar(&self.window), chrome::bar(&self.window));
         if (top, bar) != (self.top, self.bar) {
             (self.top, self.bar) = (top, bar);
