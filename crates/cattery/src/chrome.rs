@@ -24,6 +24,8 @@ pub fn under_title_bar(attributes: WindowAttributes) -> WindowAttributes {
 pub fn bar(window: &Window) -> Option<Bar> {
     if cfg!(target_os = "macos") || window.fullscreen().is_some() {
         None
+    } else if window.is_maximized() {
+        Some(Bar::at(window.scale_factor()).maximized())
     } else {
         Some(Bar::at(window.scale_factor()))
     }
@@ -99,6 +101,9 @@ pub struct Bar {
     pub height: u32,
     /// The width of each button.
     pub button: u32,
+    /// The width of the line drawn round the window's edges, which marks
+    /// where the window ends with no platform's frame to.
+    pub border: u32,
 }
 
 impl Bar {
@@ -114,7 +119,13 @@ impl Bar {
         Self {
             height: pixels(34.0),
             button: pixels(46.0),
+            border: pixels(1.0),
         }
+    }
+
+    /// The bar of a maximized window, whose edges are the screen's.
+    pub const fn maximized(self) -> Self {
+        Self { border: 0, ..self }
     }
 
     /// The part of the bar at `x`, `y` in a window `width` pixels wide, if
@@ -165,6 +176,7 @@ mod tests {
     const BAR: Bar = Bar {
         height: 34,
         button: 46,
+        border: 1,
     };
 
     #[test]
@@ -174,9 +186,15 @@ mod tests {
             Bar::at(2.0),
             Bar {
                 height: 68,
-                button: 92
+                button: 92,
+                border: 2,
             }
         );
+    }
+
+    #[test]
+    fn a_maximized_window_has_no_border_round_it() {
+        assert_eq!(BAR.maximized(), Bar { border: 0, ..BAR });
     }
 
     #[test]

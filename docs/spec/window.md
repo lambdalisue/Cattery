@@ -83,8 +83,9 @@ its title bar in the theme's background, with a menu button at the left and
 the minimize, maximize and close buttons at the right, and no title. The menu
 button opens a menu of all the menu bar holds on macOS, which takes the menu
 bar's place on Windows. The rest of the title bar moves the window, and a
-double click on it maximizes the window or puts it back; the window's edges
-resize it.
+double click on it maximizes the window or puts it back. A thin line, faintly
+in the theme's foreground, marks the window's edges, which resize it, except
+while the window is maximized.
 
 On Linux every window of Cattery's goes by the app id `cattery` (the class, on
 X11), which its desktop entry names.

@@ -1145,8 +1145,9 @@ impl Terminal {
         let (top, bar) = (chrome::title_bar(&self.window), chrome::bar(&self.window));
         if (top, bar) != (self.top, self.bar) {
             (self.top, self.bar) = (top, bar);
-            let button = bar.map_or(0, |bar| bar.button);
-            if let Err(err) = self.renderer.set_post_stages(&[grid::margin(top, button)]) {
+            let (button, border) = bar.map_or((0, 0), |bar| (bar.button, bar.border));
+            let stage = grid::margin(top, button, border);
+            if let Err(err) = self.renderer.set_post_stages(&[stage]) {
                 tracing::warn!(?err, "the grid was not moved below the title bar");
             }
         }
