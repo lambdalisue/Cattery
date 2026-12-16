@@ -35,14 +35,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
-        if: runner.os != 'Windows'
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -50,20 +49,12 @@ jobs:
       # restored, and only main saves, so pull requests cannot evict the
       # caches each other start from.
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        if: runner.os != 'Windows'
         with:
           primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'rust-toolchain.toml') }}
           save: ${{ github.ref == 'refs/heads/main' }}
       # Load the development shell (flake.nix) into the job, so the steps
       # below run the same commands on every OS.
       - uses: nicknovitski/nix-develop@9be7cfb4b10451d3390a75dc18ad0465bed4932a # v1.2.1
-        if: runner.os != 'Windows'
-      # Nix does not run on Windows: rustup reads rust-toolchain.toml, and
-      # just runs the recipes with the runner's Git Bash.
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
-        if: runner.os == 'Windows'
-        with:
-          tool: just,cargo-about@0.9.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -78,6 +69,7 @@ jobs:
   nix:
     uses: lambdalisue/nix-github-release/.github/workflows/build.yml@5b7e3e188260ae62fa8bda9f326553358350a2ba # v0.1.3
     with:
+      runners: '["ubuntu-latest", "ubuntu-24.04-arm"]'
       packages: cattery
       cachix-cache: cattery
     secrets:
@@ -88,3 +80,24 @@ jobs:
   # with a placeholder version, so a release is never their first run.
   bundle:
     uses: ./.github/workflows/bundle.yml
+    with:
+      targets: '["linux-x86_64","linux-aarch64"]'
+
+  darwin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: nicknovitski/nix-develop@9be7cfb4b10451d3390a75dc18ad0465bed4932a # v1.2.1
+        with:
+          arguments: .#cross
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: darwin-cross
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: just darwin
