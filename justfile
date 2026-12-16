@@ -59,3 +59,7 @@ macos-release-identity folder:
 [macos]
 macos-import-identity:
     scripts/macos/import-identity.sh
+
+# Compile and link macOS Rust code and tests, without executing them.
+darwin:
+    cargo zigbuild --locked --workspace --all-targets --target aarch64-apple-darwin
