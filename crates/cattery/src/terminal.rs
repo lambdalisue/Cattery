@@ -132,8 +132,8 @@ pub struct Terminal {
     search: Search,
     /// The stream the search's matches arrive on, while they do.
     searching: Option<StreamId>,
-    /// Whether the frame last drawn had the search marked, and so has to be
-    /// drawn over whole once the search is closed.
+    /// Whether the frame last drawn had a search or a selection marked, and
+    /// so has to be drawn over whole once neither is.
     marked: bool,
     /// The images the session's programs drew, and where they go on screen.
     images: ImageShadow,
@@ -1212,7 +1212,8 @@ impl Terminal {
                 visible_hits: Vec::new(),
             }));
         }
-        let marked = (searched || self.marked).then(|| {
+        let marks = searched || self.selection.is_some();
+        let marked = (marks || self.marked).then(|| {
             let screen = self.shadow.screen();
             let matches = self.search.spans(
                 self.shadow.viewport_anchor(),
@@ -1221,7 +1222,7 @@ impl Terminal {
             );
             marks::marked(screen, &matches, self.selection)
         });
-        self.marked = searched;
+        self.marked = marks;
         let dirty = self.images.take_dirty_images();
         let cell = self.renderer.cell_metrics();
         #[expect(clippy::cast_precision_loss, reason = "a cell is a few dozen pixels")]
