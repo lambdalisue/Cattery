@@ -42,7 +42,8 @@ use crate::select::{self, Clicks, Paste};
 use crate::session::Link;
 use crate::settings::{self, Changes, Zoom};
 use crate::{
-    blur, chrome, clipboard, daemon, grid, icon, identity, inserted, links, mouse, session, title,
+    blur, chrome, clipboard, daemon, grid, icon, identity, inserted, links, marks, mouse, session,
+    title,
 };
 
 /// Which session a window opens on.
@@ -131,6 +132,9 @@ pub struct Terminal {
     search: Search,
     /// The stream the search's matches arrive on, while they do.
     searching: Option<StreamId>,
+    /// Whether the frame last drawn had the search marked, and so has to be
+    /// drawn over whole once the search is closed.
+    marked: bool,
     /// The images the session's programs drew, and where they go on screen.
     images: ImageShadow,
     layout: ImageLayout,
@@ -223,6 +227,7 @@ impl Terminal {
             size: settings::font_size(settings),
             search: Search::default(),
             searching: None,
+            marked: false,
             images: ImageShadow::new(),
             layout: ImageLayout::new(),
             ended: false,
@@ -1200,17 +1205,23 @@ impl Terminal {
         if self.shadow.is_rehydrating() {
             return;
         }
-        if self.search.mode != search::Mode::Off {
-            let screen = self.shadow.screen();
+        let searched = self.search.mode != search::Mode::Off;
+        if searched {
             self.renderer.set_search_overlay(Some(SearchOverlay {
                 label: self.search.label(),
-                visible_hits: self.search.spans(
-                    self.shadow.viewport_anchor(),
-                    self.shadow.viewport(),
-                    screen.rows(),
-                ),
+                visible_hits: Vec::new(),
             }));
         }
+        let marked = (searched || self.marked).then(|| {
+            let screen = self.shadow.screen();
+            let matches = self.search.spans(
+                self.shadow.viewport_anchor(),
+                self.shadow.viewport(),
+                screen.rows(),
+            );
+            marks::marked(screen, &matches, self.selection)
+        });
+        self.marked = searched;
         let dirty = self.images.take_dirty_images();
         let cell = self.renderer.cell_metrics();
         #[expect(clippy::cast_precision_loss, reason = "a cell is a few dozen pixels")]
@@ -1241,7 +1252,7 @@ impl Terminal {
             ..TrailState::default()
         });
         let drawn = self.renderer.render(
-            self.shadow.screen(),
+            marked.as_ref().unwrap_or_else(|| self.shadow.screen()),
             &dirty,
             &Images(&self.images),
             &self.layout,

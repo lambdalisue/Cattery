@@ -20,7 +20,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-    <img src="docs/images/screenshot-light.png" alt="A Cattery window on macOS showing two images drawn with the kitty graphics protocol above a git log" width="720">
+    <img src="docs/images/screenshot-light.png" alt="A Cattery window on macOS in which a program has drawn a chart of the day's tides as an image, above a table, a link and a git log" width="720">
   </picture>
 </p>
 
