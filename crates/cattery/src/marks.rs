@@ -1,9 +1,9 @@
-//! Marking the matches of a search on the screen.
+//! Marking the matches of a search, and what is selected, on the screen.
 //!
-//! felis marks a match with a dark colour of its own behind the text the
-//! program coloured, which a light theme's dark text cannot be read on, and
-//! takes no other colour. Until it does, the matches are marked in a copy of
-//! the screen, which felis then draws as it would the session's own.
+//! felis marks both with dark colours of its own behind the text the program
+//! coloured, which a light theme's dark text cannot be read on, and takes no
+//! other colours. Until it does, they are marked in a copy of the screen,
+//! which felis then draws as it would the session's own.
 
 use std::num::{NonZeroU16, NonZeroU32};
 
@@ -14,11 +14,13 @@ use felis_render_core::overlay::SearchHitSpan;
 const TEXT: Color = Color::Rgb(0x00, 0x00, 0x00);
 const MATCH: Color = Color::Rgb(0xff, 0xd8, 0x66);
 const CURRENT: Color = Color::Rgb(0xff, 0x95, 0x3d);
-/// felis draws a selection's dark ground over a mark's.
-const SELECTED_TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
+/// Read on the dark ground felis draws a selection on.
+const SELECTED: Color = Color::Rgb(0xff, 0xff, 0xff);
+/// Tells the text under a block cursor from the rest of what is selected.
+const SELECTED_UNDER_CURSOR: Color = Color::Rgb(0xff, 0xd8, 0x66);
 
-/// `screen` as it is shown, without its history, with `matches` marked so
-/// that they can be read under `selection` too. Every row of it is damaged,
+/// `screen` as it is shown, without its history, with `matches` and
+/// `selection` marked so that they can be read. Every row of it is damaged,
 /// so felis draws it whole.
 pub fn marked(
     screen: &ScreenBuffer,
@@ -43,15 +45,30 @@ pub fn marked(
             let Some(cell) = screen.cell(span.row, col) else {
                 break;
             };
-            // A selection covers both halves of a wide character it is on.
-            let (first, last) = screen.char_span(span.row, col);
-            let selected = selection
-                .is_some_and(|it| it.contains(span.row, first) || it.contains(span.row, last));
-            let text = if selected { SELECTED_TEXT } else { TEXT };
             let ground = if span.is_current { CURRENT } else { MATCH };
-            let marked = mark(*screen.style(cell.style), text, ground);
+            let marked = mark(*screen.style(cell.style), TEXT, ground);
             let style = copy.style_table_mut().intern(marked);
             copy.set_cell(span.row, col, Cell { style, ..*cell });
+        }
+    }
+    if let Some(selection) = selection {
+        let ((top, _), (bottom, _)) = selection.range();
+        for row in top..=bottom.min(screen.rows().saturating_sub(1)) {
+            for col in 0..screen.cols() {
+                // A selection covers both halves of a wide character it is on.
+                let (first, last) = screen.char_span(row, col);
+                if !selection.contains(row, first) && !selection.contains(row, last) {
+                    continue;
+                }
+                let Some(cell) = screen.cell(row, col) else {
+                    break;
+                };
+                // felis draws its own ground here, whatever the cell's, and a
+                // block cursor's text in the cell's ground.
+                let marked = mark(*screen.style(cell.style), SELECTED, SELECTED_UNDER_CURSOR);
+                let style = copy.style_table_mut().intern(marked);
+                copy.set_cell(row, col, Cell { style, ..*cell });
+            }
         }
     }
     let cursor = screen.cursor();
@@ -101,10 +118,13 @@ const fn mark(shown: Attributes, text: Color, ground: Color) -> Attributes {
 mod tests {
     use std::path::Path;
 
-    use felis_client_core::GridPos;
     use felis_client_core::config::EffectiveConfig;
-    use felis_grid::Grapheme;
-    use felis_render_core::appearance::{CellAppearance, RowCells, RowFrame, resolve_cell};
+    use felis_client_core::{GridPos, SelectionMode};
+    use felis_grid::{CursorStyle, Grapheme};
+    use felis_render_core::SelectionRange;
+    use felis_render_core::appearance::{
+        CellAppearance, FrameState, RowCells, RowFrame, resolve_cell, resolve_row,
+    };
     use felis_render_core::contrast::contrast_ratio;
     use felis_render_core::palette::{ResolvedTheme, Theme};
 
@@ -153,9 +173,8 @@ mod tests {
         ResolvedTheme::new(&Theme::from_config(&look.theme))
     }
 
-    #[test]
-    fn found_text_is_readable_in_every_theme_however_the_program_drew_it() {
-        let drawn = [
+    fn drawn() -> [Attributes; 4] {
+        [
             Attributes::default(),
             Attributes {
                 flags: AttrFlags::REVERSE,
@@ -170,10 +189,14 @@ mod tests {
                 bg: Color::Indexed(0),
                 ..Attributes::default()
             },
-        ];
+        ]
+    }
+
+    #[test]
+    fn found_text_is_readable_in_every_theme_however_the_program_drew_it() {
         for name in themes::names(Path::new("")) {
             let theme = drawn_in(&name);
-            for attributes in drawn {
+            for attributes in drawn() {
                 for (current, reverse) in
                     [(false, false), (true, false), (false, true), (true, true)]
                 {
@@ -189,31 +212,117 @@ mod tests {
         }
     }
 
+    fn selected(mut selection: Selection, row: u16, col: u16) -> Selection {
+        selection.extend(GridPos { row, col });
+        selection
+    }
+
+    /// How felis draws row 1 with `selection` on it.
+    fn looks(
+        screen: &ScreenBuffer,
+        theme: &ResolvedTheme,
+        selection: Selection,
+        reverse: bool,
+    ) -> Vec<CellAppearance> {
+        let (start, end) = selection.range();
+        let range = SelectionRange {
+            start,
+            end,
+            rectangle: selection.mode() == SelectionMode::Rectangle,
+        };
+        let frame = FrameState::for_screen(screen, true, 0, Some(range), reverse, None, 0);
+        let cells = RowCells::of_screen(screen, 1).unwrap();
+        let mut looks = Vec::new();
+        resolve_row(&cells, &frame.row(1, &cells), theme, &mut looks);
+        looks
+    }
+
     #[test]
-    fn found_text_is_readable_where_it_is_selected() {
+    fn selected_text_is_readable_in_every_theme_however_the_program_drew_it() {
+        let selection = selected(Selection::new(GridPos { row: 0, col: 3 }), 1, 3);
+        for name in themes::names(Path::new("")) {
+            let theme = drawn_in(&name);
+            for attributes in drawn() {
+                for cursor in [CursorStyle::Block, CursorStyle::Bar] {
+                    for reverse in [false, true] {
+                        let mut screen = screen("tide", attributes);
+                        assert!(screen.set_cursor_state(1, 2, true, cursor, false));
+                        for matches in [vec![], vec![found(0, 4, false)], vec![found(0, 4, true)]] {
+                            let marked = marked(&screen, &matches, Some(selection));
+                            let looks = looks(&marked, &theme, selection, reverse);
+                            for (col, look) in looks[..4].iter().enumerate() {
+                                let ratio = contrast_ratio(look.fg, look.bg);
+                                assert!(
+                                    ratio >= READABLE,
+                                    "{name}, {attributes:?}, {cursor:?}, column {col}: {ratio}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_block_cursor_on_selected_text_is_told_from_it() {
         let theme = drawn_in("Dawnfox");
-        let mut selection = Selection::new(GridPos { row: 1, col: 0 });
-        selection.extend(GridPos { row: 1, col: 1 });
-        for current in [false, true] {
-            let marked = marked(
-                &screen("tide", Attributes::default()),
-                &[found(0, 4, current)],
-                Some(selection),
-            );
-            let cells = RowCells::of_screen(&marked, 1).unwrap();
-            let frame = RowFrame {
-                selection: Some((0, 1)),
-                ..RowFrame::plain(false)
+        let selection = selected(Selection::new(GridPos { row: 1, col: 0 }), 1, 3);
+        let mut screen = screen("tide", Attributes::default());
+        assert!(screen.set_cursor_state(1, 2, true, CursorStyle::Block, false));
+        let marked = marked(&screen, &[], Some(selection));
+        let looks = looks(&marked, &theme, selection, false);
+        assert_ne!(looks[2].fg, looks[1].fg);
+    }
+
+    #[test]
+    fn both_halves_of_a_wide_character_are_selected_by_either() {
+        let theme = drawn_in("Dawnfox");
+        let mut screen = ScreenBuffer::with_scrollback(2, 10, 0);
+        for (col, grapheme) in [(4, Grapheme::Char('猫')), (5, Grapheme::Spacer)] {
+            let cell = Cell {
+                grapheme,
+                ..Cell::BLANK
             };
-            for col in 0..4 {
-                let look = resolve_cell(&cells, &frame, &theme, col);
+            screen.set_cell(1, col, cell);
+        }
+        for half in [4, 5] {
+            let selection = selected(Selection::new(GridPos { row: 1, col: half }), 1, half);
+            let marked = marked(&screen, &[], Some(selection));
+            for look in &looks(&marked, &theme, selection, false)[4..6] {
                 let ratio = contrast_ratio(look.fg, look.bg);
-                assert!(
-                    ratio >= READABLE,
-                    "current {current}, column {col}: {ratio}"
+                assert!(ratio >= READABLE, "half {half}: {ratio}");
+            }
+        }
+    }
+
+    #[test]
+    fn text_beside_a_selection_is_drawn_as_it_was() {
+        let theme = drawn_in("Dawnfox");
+        let screen = screen("high tide", drawn()[3]);
+        let block = selected(Selection::new_rectangle(GridPos { row: 0, col: 2 }), 1, 4);
+        let line = selected(Selection::new(GridPos { row: 1, col: 2 }), 1, 4);
+        for selection in [block, line] {
+            let marked = marked(&screen, &[], Some(selection));
+            for col in [0, 1, 5, 6, 7, 8, 9] {
+                assert_eq!(
+                    look(&marked, &theme, col, false),
+                    look(&screen, &theme, col, false),
+                    "column {col}"
                 );
             }
         }
+    }
+
+    #[test]
+    fn text_a_program_hides_stays_hidden_when_selected() {
+        let concealed = Attributes {
+            flags: AttrFlags::CONCEAL,
+            ..Attributes::default()
+        };
+        let selection = selected(Selection::new(GridPos { row: 1, col: 0 }), 1, 5);
+        let marked = marked(&screen("secret", concealed), &[], Some(selection));
+        assert!(!looks(&marked, &drawn_in("Dawnfox"), selection, false)[0].glyph_visible);
     }
 
     #[test]
