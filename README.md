@@ -10,8 +10,9 @@
 </p>
 
 <p align="center">
+  <a href="https://cattery.lambdalisue.com">Website</a> ·
+  <a href="https://cattery.lambdalisue.com/docs/">Documentation</a> ·
   <a href="#install">Install</a> ·
-  <a href="#usage">Usage</a> ·
   <a href="https://github.com/lambdalisue/cattery/releases">Releases</a> ·
   <a href="docs/spec/">Specs</a>
 </p>
@@ -42,11 +43,8 @@ brew install --cask lambdalisue/cattery/cattery
 ```
 
 Each [release](https://github.com/lambdalisue/cattery/releases) also carries
-the disk image for macOS and archives for Linux and Windows. Cattery.app is
-signed by a self-signed certificate, not by an Apple Developer ID, so a
-downloaded copy needs its quarantine removed (`xattr -dr
-com.apple.quarantine /Applications/Cattery.app`) or opening allowed in
-System Settings → Privacy & Security; the cask does this itself.
+the disk image for macOS and archives for Linux and Windows.
+[Install](https://cattery.lambdalisue.com/docs/install/) says how to use them.
 
 With Nix (prebuilt in the `cattery` Cachix cache):
 
@@ -54,45 +52,13 @@ With Nix (prebuilt in the `cattery` Cachix cache):
 nix profile add github:lambdalisue/cattery
 ```
 
-On macOS the package holds `Applications/Cattery.app`, which Finder,
-Launchpad and the Dock show as Cattery; the `cattery` on your `PATH` is the
-same app.
-
 ## Usage
 
-From the development shell:
-
-```sh
-cargo run
-```
-
 A window opens on your login shell. Closing it leaves the session running
-in Cattery's daemon; the command palette (Command-P, or Control-Shift-P on
-Linux and Windows) lists them, to open one in a window again or to end it.
-
-`cattery ~/src/project` opens the first window in that folder. On macOS a
-folder dropped on Cattery's icon in the Dock, or opened with Cattery from
-Finder (`open -a Cattery ~/src/project` does the same), opens in a window
-of its own, and right-clicking a folder in Finder offers **New Cattery
-Window Here**.
-
-The File menu opens more: **New Window** (Command-N) in your home
-directory, **New Window Here** (Command-Shift-N) where the shell in front
-last reported being. On Linux and Windows the chords are Control-Shift-N
-and Control-Alt-Shift-N.
-
-Command-comma (Control-comma on Linux and Windows) opens the Preferences
-window, where the theme, the font, the cursor and the shell are chosen.
-The settings are kept in `Cattery/` under your configuration directory
-(`cattery/` on Linux): `config.toml` in felis's format, and `appearance.toml`
-for the theme, the opacity and the blur.
-
-Beyond that it does what a terminal app is expected to: select, copy and
-paste, find in history, zoom, links opened with Command-click
-(Control-click on Linux and Windows), images drawn with the kitty graphics
-protocol, and stepping between prompts of a shell that marks them, which
-Cattery sets zsh up to do. [docs/spec/window.md](docs/spec/window.md) has
-the details.
+in Cattery's daemon, and the command palette (Command-P, or Control-Shift-P
+on Linux and Windows) brings it back.
+[Getting started](https://cattery.lambdalisue.com/docs/getting-started/)
+goes on from there.
 
 ## Development
 
@@ -102,11 +68,13 @@ Enter the development shell with `nix develop` (or copy `.envrc.sample` to
 ```sh
 just fmt   # format every source
 just ci    # everything CI runs: format check, lint, tests
+cargo run  # open Cattery
 ```
 
 The design lives in [docs/concept.md](docs/concept.md), the decisions behind it
 in [docs/adr/](docs/adr/), and the behaviour it promises in
-[docs/spec/](docs/spec/).
+[docs/spec/](docs/spec/). The website is made from them, in
+[cattery-site](https://github.com/lambdalisue/cattery-site).
 
 Routine CI runs `just ci` and Linux package builds on Linux. `nix develop .#cross -c just darwin` cross-compiles and links macOS Rust code and tests;
 it does not run them. Use the **Native verification** workflow manually for
