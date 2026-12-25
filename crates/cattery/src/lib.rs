@@ -24,6 +24,7 @@ pub mod keymap;
 pub mod keys;
 pub mod links;
 pub mod look;
+pub mod marks;
 pub mod menu;
 pub mod mouse;
 pub mod notify;
