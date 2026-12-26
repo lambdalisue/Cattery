@@ -195,9 +195,20 @@ async fn a_session_outlives_the_window_it_was_shown_in() {
     wait_for(&events, &mut shadow, "kept");
     let id = link.detach().await;
 
-    let listed = session::list(&daemon.socket).await.unwrap();
-    let kept = listed.iter().find(|info| info.id == id).unwrap();
-    assert!(kept.attachments.is_empty() && !kept.exited);
+    // Detaching returns once the request is written, and a listing goes over a
+    // connection of its own, so the daemon may answer it before it has let the
+    // window go.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let kept = loop {
+        let listed = session::list(&daemon.socket).await.unwrap();
+        let info = listed.into_iter().find(|info| info.id == id).unwrap();
+        if info.attachments.is_empty() {
+            break info;
+        }
+        assert!(Instant::now() < deadline, "the window was never let go");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert!(!kept.exited);
 
     let mut conn = daemon.connect().await;
     session::attach(&mut conn, id).await.unwrap();
