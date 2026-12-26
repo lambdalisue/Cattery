@@ -14,6 +14,9 @@ updates:
     commit-message:
       prefix: deps
     groups:
+      # egui's crates build only at one version of each other.
+      egui:
+        patterns: ["egui", "egui-*"]
       cargo-minor-and-patch:
         update-types: [minor, patch]
 
