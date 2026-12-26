@@ -60,6 +60,11 @@ macos-release-identity folder:
 macos-import-identity:
     scripts/macos/import-identity.sh
 
-# Compile and link macOS Rust code and tests, without executing them.
+# What only macOS can check: the tests. Formatting and lints of
+# the macOS code are checked on Linux, by `ci` and `darwin`.
+native-macos: test
+
+# Lint, compile and link macOS Rust code and tests, without executing them.
 darwin:
+    cargo-zigbuild clippy --locked --workspace --all-targets --target aarch64-apple-darwin -- -D warnings
     cargo zigbuild --locked --workspace --all-targets --target aarch64-apple-darwin
