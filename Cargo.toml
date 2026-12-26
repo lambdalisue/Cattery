@@ -26,7 +26,7 @@ arboard = { version = "3.7.0", default-features = false }
 clap = { version = "4.6.7", features = ["derive"] }
 directories = "6.0.0"
 egui = { version = "0.37.0", features = ["default_fonts"] }
-egui-wgpu = { version = "0.37.0", features = ["winit"] }
+egui-wgpu = { version = "0.38.1", features = ["winit"] }
 fontdb = "0.24.0"
 nucleo-matcher = "0.3.1"
 # Only macOS and Windows use the menu, so its GTK backend for Linux stays out.
