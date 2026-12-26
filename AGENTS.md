@@ -34,7 +34,7 @@ A GUI terminal app built on the felis terminal daemon
 ## Quality gate
 
 Run `just ci` before reporting a change as done. Routine CI runs the recipe on Linux; the manual native workflow runs it on
-macOS and Windows. `just darwin` cross-links macOS code and tests on Linux.
+Windows, and only the tests on macOS. `just darwin` lints and cross-links macOS code and tests on Linux.
 
 ## Layout
 
