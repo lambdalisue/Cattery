@@ -96,7 +96,7 @@ jobs:
       cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
   # The tap updates its cask to the disk image just attached. Only a token
-  # allowed to dispatch to lambdalisue/homebrew-cattery can start its run.
+  # allowed to dispatch to lambdalisue/homebrew-tap can start its run.
   homebrew:
     needs: attach
     runs-on: ubuntu-latest
@@ -104,6 +104,6 @@ jobs:
       - uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697 # v4.0.1
         with:
           token: ${{ secrets.HOMEBREW_TAP_DISPATCH_TOKEN }}
-          repository: lambdalisue/homebrew-cattery
+          repository: lambdalisue/homebrew-tap
           event-type: update
-          client-payload: '{"version": "${{ github.event.release.tag_name }}", "sha256": "${{ needs.attach.outputs.dmg-sha256 }}"}'
+          client-payload: '{"cask": "cattery", "version": "${{ github.event.release.tag_name }}", "sha256": "${{ needs.attach.outputs.dmg-sha256 }}"}'
