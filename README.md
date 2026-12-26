@@ -39,7 +39,7 @@ icon, and lets settings be changed in a Preferences window.
 On an Apple silicon Mac, with Homebrew:
 
 ```sh
-brew install --cask lambdalisue/cattery/cattery
+brew install --cask lambdalisue/tap/cattery
 ```
 
 Each [release](https://github.com/lambdalisue/cattery/releases) also carries
