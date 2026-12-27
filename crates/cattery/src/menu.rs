@@ -3,6 +3,9 @@
 //! button of the title bar Cattery draws. The chords in
 //! [`crate::keys::command`] do the same on every platform.
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use std::sync::Arc;
+
 use winit::dpi::PhysicalPosition;
 use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
@@ -220,11 +223,11 @@ impl Menu {
         {
             #[cfg(target_os = "macos")]
             let dock = proxy.clone();
-            muda::MenuEvent::set_event_handler(Some(move |event: muda::MenuEvent| {
+            muda::MenuEvent::set_event_handler(Some(Arc::new(move |event: muda::MenuEvent| {
                 if let Some(command) = command(event.id().as_ref()) {
                     _ = proxy.send_event(Event::Command(command));
                 }
-            }));
+            })));
             #[cfg(target_os = "macos")]
             let (menu, sessions) = bar(keymap)?;
             #[cfg(not(target_os = "macos"))]

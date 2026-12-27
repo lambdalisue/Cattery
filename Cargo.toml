@@ -30,7 +30,7 @@ egui-wgpu = { version = "0.38.1", features = ["winit"] }
 fontdb = "0.24.0"
 nucleo-matcher = "0.3.1"
 # Only macOS and Windows use the menu, so its GTK backend for Linux stays out.
-muda = { version = "0.21.2", default-features = false }
+muda = { version = "0.22.3", default-features = false }
 png = "0.18.1"
 rfd = "0.18.0"
 objc2 = "0.6.5"
